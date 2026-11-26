@@ -1890,6 +1890,14 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         LOCK(::cs_main);
         node.sharechainman->LoadFromFile(args.GetDataDirNet() / "sharechain.dat");
     }
+    // ... and save it periodically, not only at a clean shutdown: after a power cut the
+    // node otherwise reloads whatever the last clean stop wrote, possibly days old.
+    if (node.sharechainman) {
+        node.scheduler->scheduleEvery([&node, path = args.GetDataDirNet() / "sharechain.dat"] {
+            LOCK(::cs_main);
+            node.sharechainman->DumpToFile(path);
+        }, SHARECHAIN_DUMP_INTERVAL);
+    }
 
     // ********************************************************* Step 12: start node
 

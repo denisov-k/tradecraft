@@ -4774,10 +4774,37 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // anchor is in the batch merely waits for it, e.g. for a Freicoin block we lack.)
         // ... and only from the batch that answers our request, which starts at the
         // peer's base; a later batch continues a chain whose start we failed to accept.
-        const bool fresh = first_batch && WITH_LOCK(::cs_main, return g_sharechainman->ActiveHeight() < 0);
+        bool fresh = first_batch && WITH_LOCK(::cs_main, return g_sharechainman->ActiveHeight() < 0);
         std::set<uint256> in_batch;
         for (const ShareMessage& m : batch) {
             if (m.has_body) in_batch.insert(m.share.GetHash());
+        }
+        // A chain of our own that ended below the peer's base (the node was off for
+        // days, or reloaded an old sharechain.dat after an unclean shutdown) can never
+        // connect again: peers keep only the last WindowShares() chain shares, and a
+        // node with a chain never takes a base.  If our tip is also stale, drop it and
+        // start again from this peer's base, as a new node would.  (Seen live: a node
+        // frozen at height 21032 with every peer's chain starting near 33300.)
+        if (first_batch && !fresh) {
+            const ShareMessage* peer_base = nullptr;
+            for (const ShareMessage& m : batch) {
+                if (!m.has_body) continue;
+                if (!in_batch.count(m.share.anchor)) peer_base = &m;
+                break;
+            }
+            if (peer_base) {
+                LOCK(::cs_main);
+                ShareChainstateManager& man = *g_sharechainman;
+                const int our_height = man.ActiveHeight();
+                if (!man.ActiveChainstate().chain_shares.count(peer_base->share.anchor)
+                    && int64_t{peer_base->share.height} > our_height
+                    && man.TipIsStale(SHARECHAIN_STALE_TIP_BLOCKS)) {
+                    LogPrintf("Share chain: our tip (height %d) is stale and below the base of peer=%d (height %d); starting again from that base\n",
+                              our_height, pfrom.GetId(), peer_base->share.height);
+                    man.Reset();
+                    fresh = true;
+                }
+            }
         }
         const auto allow_base = [&](const ShareMessage& m) { return fresh && m.has_body && !in_batch.count(m.share.anchor); };
         // cs_main is taken per share, not for the batch: each share is accepted or
