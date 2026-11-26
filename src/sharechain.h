@@ -19,6 +19,7 @@
 #include <util/sharechaintype.h> // for ShareChainType, ShareChainTypeToString
 #include <validation.h> // for cs_main
 
+#include <chrono> // for std::chrono::minutes
 #include <functional> // for std::function
 #include <map> // for std::map
 #include <set> // for std::set
@@ -691,6 +692,13 @@ struct ShareChainstateManager {
     //! work are checked; its total_work is taken as a claim (see
     //! GetVerifiedChainWork).
     bool AcceptBaseChainShare(const Share& share, const MmrAccumulator& peaks, const std::vector<uint256>& fruits, const std::vector<ShareTx>& txs, std::string& reason) EXCLUSIVE_LOCKS_REQUIRED(GetMutex());
+    //! Forget the whole share chain (chain shares, fruits, orphans, caches, tx
+    //! pool): the next sync batch then starts it again from a peer's base.
+    void Reset() EXCLUSIVE_LOCKS_REQUIRED(GetMutex());
+    //! Whether the tip builds on a Freicoin block more than `max_age` blocks
+    //! below the block chain tip, i.e. our share chain stopped following the
+    //! live one (a node that was off, or reloaded an old sharechain.dat).
+    bool TipIsStale(int max_age) const EXCLUSIVE_LOCKS_REQUIRED(GetMutex());
     //! The PPLNS window of a template or share built on `anchor`, sized by `frc_bits`.
     WindowCredits WindowAt(const ShareIndex* anchor, uint32_t frc_bits) const EXCLUSIVE_LOCKS_REQUIRED(GetMutex());
     //! Validate a transaction against the tip and keep it for the next templates
@@ -791,6 +799,16 @@ private:
     //! Drop pool transactions the current tip no longer accepts.
     void PruneTxPool() EXCLUSIVE_LOCKS_REQUIRED(GetMutex());
 };
+
+//! A share chain tip this many Freicoin blocks behind (about 1.5 days on main) has
+//! stopped following the live chain: if a peer's chain starts above it, ours can
+//! never connect again (peers keep only the last WindowShares() chain shares), so
+//! the node starts over from that peer's base.
+static constexpr int SHARECHAIN_STALE_TIP_BLOCKS{144};
+//! How often sharechain.dat is saved while the node runs, so an unclean shutdown
+//! (power cut, kill) loses at most this much rather than everything since the
+//! last clean stop.
+static constexpr std::chrono::minutes SHARECHAIN_DUMP_INTERVAL{10};
 
 //! The active share chain manager, for net_processing (set by InitStratumServer).
 extern ShareChainstateManager* g_sharechainman;

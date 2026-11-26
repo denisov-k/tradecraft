@@ -655,6 +655,26 @@ void ShareChainstateManager::Initialize()
     }
 }
 
+void ShareChainstateManager::Reset()
+{
+    m_active_chainstate = std::make_shared<ShareChainstate>();
+    m_best_invalid = nullptr;
+    m_orphans.clear();
+    m_payout_window_cache.clear();
+    m_txpool.clear();
+}
+
+bool ShareChainstateManager::TipIsStale(int max_age) const
+{
+    const std::shared_ptr<ShareIndex> tip = ActiveTip();
+    if (!tip || !m_options.tip_height_callback || !m_options.block_height_callback) {
+        return false;
+    }
+    const int block_tip = m_options.tip_height_callback();
+    const std::optional<int> built_on = m_options.block_height_callback(tip->share.wit.hashPrevBlock);
+    return block_tip >= 0 && built_on && *built_on + max_age < block_tip;
+}
+
 std::optional<FruitInfo> ShareChainstateManager::LookupFruit(const uint256& hash) const
 {
     const auto& fruits = ActiveChainstate().fruits;

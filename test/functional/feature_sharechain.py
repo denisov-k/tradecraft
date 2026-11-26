@@ -351,6 +351,22 @@ class ShareChainTest(FreicoinTestFramework):
         m.close()
         assert_equal(owners(n0), owners(n1))
 
+        self.log.info("a quiet chain still keeps a stratum connection alive: the work is sent again")
+        # cgminer-based miners drop a connection silent for ~90 s; with no block and no share
+        # the server must still speak within KEEPALIVE_SECONDS (30) plus its 15 s wake-up
+        m = StratumMiner(stratum_port(0), addr[0], self.log)
+        height = n0.getblockcount()
+        notes = []
+        deadline = time.time() + 60
+        while time.time() < deadline and not (notes and notes[-1] - notes[0] >= 20):
+            msg = m.readline(timeout=max(0.1, deadline - time.time()))
+            if msg is not None and msg.get("method") == "mining.notify":
+                notes.append(time.time())
+        assert_equal(n0.getblockcount(), height)
+        # the work sent on connecting, and again later with nothing new in between
+        assert notes and notes[-1] - notes[0] >= 20, notes
+        m.close()
+
         self.log.info("stratum usernames: address.worker is accepted; a non-address only with -stratumanyusername")
         assert_equal(stratum_authorize(stratum_port(0), addr[0] + ".rig1"), (True, None))
         assert_equal(stratum_authorize(stratum_port(0), addr[0] + ".rig1+0.000001"), (True, None))
@@ -379,6 +395,29 @@ class ShareChainTest(FreicoinTestFramework):
         self_addr = "127.0.0.1:%d" % p2p_port(2)
         self.restart_node(2, extra_args=["-addnode=" + self_addr])
         self.wait_until(lambda: n2.getaddednodeinfo() == [], timeout=120)
+
+        self.log.info("a share chain that ended below every peer's base (a node off for days, or an old sharechain.dat after a power cut) starts again from a peer's base")
+        self.restart_node(2, extra_args=["-sharechain=regtest"])
+        self.connect_nodes(2, 0)
+        self.wait_same_tip(n0, n2, timeout=90)
+        stale_height = self.sc(n2)["height"]
+        self.stop_node(2)
+        # the others go on until the chain they keep starts above node2's tip and the
+        # block node2's tip builds on is SHARECHAIN_STALE_TIP_BLOCKS (144) deep
+        m = StratumMiner(stratum_port(0), addr[0], self.log)
+        start_blocks = n0.getblockcount()
+        while self.sc(n0)["baseheight"] <= stale_height or n0.getblockcount() < start_blocks + 150:
+            assert_equal(m.mine_one()[1], None)
+        self.start_node(2, extra_args=["-sharechain=regtest"])
+        assert_equal(self.sc(n2)["height"], stale_height)
+        self.connect_nodes(2, 0)
+        self.sync_blocks([n0, n2])
+        # the next share node2 hears of hangs from an anchor it lacks: it asks for the
+        # chain, gets the peer's pruned base, and drops its own dead chain for it
+        assert_equal(m.mine_one()[1], None)
+        m.close()
+        self.wait_until(lambda: self.sc(n2)["tip"] == self.sc(n0)["tip"], timeout=90)
+        assert self.sc(n2)["baseheight"] > stale_height, (self.sc(n2)["baseheight"], stale_height)
 
 
 if __name__ == "__main__":
