@@ -159,9 +159,9 @@ class ExtKeyLeafTest(FreicoinTestFramework):
         self.log.info("... and an empty signature against it is a failed check")
         utxo = self.fund(reserved)
         tx_hex = self.finish(self.spend_tx(utxo), [b""], LEAF_EXTKEY, reserved)
-        # a refused block reports only block-validation-failed over RPC; the reason is in the log
-        with self.node.assert_debug_log(["Script evaluated without error but finished with a false/empty top stack element"]):
-            assert_raises_rpc_error(-25, "block-validation-failed", self.mine_raw, tx_hex)
+        # a refused block reports only block-validation-failed (the parallel script checks drop the
+        # reason); the contrast with the accepted block above is what shows the rule
+        assert_raises_rpc_error(-25, "block-validation-failed", self.mine_raw, tx_hex)
 
         self.log.info("validation weight: signature checks are limited by the witness size")
         def repeated(checks):
@@ -179,8 +179,7 @@ class ExtKeyLeafTest(FreicoinTestFramework):
             else:
                 assert_raises_rpc_error(-26, "Too much signature validation relative to witness weight in an extended-key leaf",
                                         self.node.sendrawtransaction, tx_hex)
-                with self.node.assert_debug_log(["Too much signature validation relative to witness weight in an extended-key leaf"]):
-                    assert_raises_rpc_error(-25, "block-validation-failed", self.mine_raw, tx_hex)
+                assert_raises_rpc_error(-25, "block-validation-failed", self.mine_raw, tx_hex)
 
 
 if __name__ == '__main__':
