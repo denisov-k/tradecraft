@@ -18,6 +18,7 @@
 
 #include <consensus/merkle.h>
 #include <consensus/merkleproof.h>
+#include <crypto/p521.h>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -343,6 +344,9 @@ static int64_t ExtKeyValidationWeight(uint8_t key_type)
     case EXTKEY_SECP256K1_EVEN:
     case EXTKEY_SECP256K1_ODD:
         return VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+    case EXTKEY_P521_EVEN:
+    case EXTKEY_P521_ODD:
+        return EXTKEY_VALIDATION_WEIGHT_P521;
     default:
         return VALIDATION_WEIGHT_PER_SIGOP_PASSED;
     }
@@ -397,9 +401,29 @@ static bool EvalChecksigExtKey(const valtype& sig, const valtype& pubkey, const 
             return set_error(serror, SCRIPT_ERR_NULLFAIL);
         }
         return true;
+    case EXTKEY_P521_EVEN:
+    case EXTKEY_P521_ODD:
+        /*
+         *  P-521 ECDSA (doc/extkey-leaf.md).  The key must have the right
+         *  size; whether it is a point on the curve is part of the signature
+         *  check, so an invalid key just fails (false, or NULLFAIL).  The
+         *  signature is fixed size (r || s || hash type); any other size, a
+         *  high S or r, s out of range fails the check the same way.
+         */
+        if (pubkey.size() != EXTKEY_P521_PUBKEY_SIZE) {
+            return set_error(serror, SCRIPT_ERR_PUBKEYTYPE);
+        }
+        if (!sig.empty() && (flags & SCRIPT_VERIFY_STRICTENC) != 0 && !IsDefinedHashtypeSignature(sig)) {
+            return set_error(serror, SCRIPT_ERR_SIG_HASHTYPE);
+        }
+        success = !sig.empty() && checker.CheckP521Signature(sig, pubkey, script_code, SigVersion::WITNESS_V0);
+        if (!success && nullfail && !sig.empty()) {
+            return set_error(serror, SCRIPT_ERR_NULLFAIL);
+        }
+        return true;
     default:
         /*
-         *  New key types (P-521, a post-quantum scheme) are defined above this
+         *  New key types (a post-quantum scheme) are defined above this
          *  default.  Until then a non-empty signature passes, like an unknown
          *  public key version in tapscript.
          */
@@ -2118,6 +2142,39 @@ bool GenericTransactionSignatureChecker<T>::CheckECDSASignature(const std::vecto
         return false;
 
     return true;
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::VerifyP521Signature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const uint256& sighash) const
+{
+    if (sig.size() != FREICOIN_P521_SIGNATURE_SIZE || pubkey.size() != FREICOIN_P521_PUBKEY_SIZE) return false;
+    return freicoin_p521_verify(pubkey.data(), sig.data(), sighash.begin(), sighash.size()) == 1;
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckP521Signature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode, SigVersion sigversion) const
+{
+    // Same signature hash as CheckECDSASignature (the caller has prefixed the
+    // script code with the leaf version); only the verification differs.
+    // Kept apart so that the ECDSA path of legacy and 0x00 scripts is untouched.
+    static_assert(EXTKEY_P521_SIGNATURE_SIZE == FREICOIN_P521_SIGNATURE_SIZE);
+    static_assert(EXTKEY_P521_PUBKEY_SIZE == FREICOIN_P521_PUBKEY_SIZE);
+    if (pubkey.size() != EXTKEY_P521_PUBKEY_SIZE) return false;
+
+    // Hash type is one byte tacked on to the end of the signature
+    if (sig.size() != EXTKEY_P521_SIGNATURE_SIZE + 1) return false;
+    int nHashType = sig.back();
+
+    // Witness sighashes need the amount.
+    if (sigversion == SigVersion::WITNESS_V0 && amount < 0) return HandleMissingData(m_mdb);
+
+    // Bitcoin compatibility mode of the unit tests, as in CheckECDSASignature.
+    if (no_lock_height)
+        nHashType |= SIGHASH_NO_LOCK_HEIGHT;
+
+    uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, nHashType, amount, refheight, sigversion, this->txdata);
+
+    return VerifyP521Signature(Span{sig}.first(EXTKEY_P521_SIGNATURE_SIZE), pubkey, sighash);
 }
 
 template <class T>

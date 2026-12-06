@@ -73,6 +73,8 @@ else
   CXXFLAGS_overridden=no
 fi
 AC_PROG_CXX
+dnl C compiler for the vendored libecc (src/Makefile.libecc.include)
+AC_PROG_CC
 
 dnl libtool overrides
 case $host in

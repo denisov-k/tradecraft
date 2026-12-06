@@ -56,6 +56,7 @@ bench_bench_freicoin_SOURCES = \
   bench/merkle_root.cpp \
   bench/nanobench.cpp \
   bench/nanobench.h \
+  bench/p521.cpp \
   bench/parse_hex.cpp \
   bench/peer_eviction.cpp \
   bench/poly1305.cpp \
@@ -88,7 +89,7 @@ bench_bench_freicoin_LDADD = \
   $(LIBFREICOIN_CRYPTO) \
   $(LIBLEVELDB) \
   $(LIBMEMENV) \
-  $(LIBSECP256K1) \
+  $(LIBSECP256K1) $(LIBECC) \
   $(LIBUNIVALUE) \
   $(EVENT_PTHREADS_LIBS) \
   $(EVENT_LIBS) \

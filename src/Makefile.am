@@ -813,7 +813,7 @@ freicoin_bin_ldadd = \
   $(LIBFREICOIN_CRYPTO) \
   $(LIBLEVELDB) \
   $(LIBMEMENV) \
-  $(LIBSECP256K1)
+  $(LIBSECP256K1) $(LIBECC)
 
 freicoin_bin_ldadd += $(BDB_LIBS) $(MINIUPNPC_LIBS) $(NATPMP_LIBS) $(EVENT_PTHREADS_LIBS) $(EVENT_LIBS) $(ZMQ_LIBS) $(SQLITE_LIBS)
 
@@ -865,7 +865,7 @@ freicoin_tx_LDADD = \
   $(LIBFREICOIN_UTIL) \
   $(LIBFREICOIN_CONSENSUS) \
   $(LIBFREICOIN_CRYPTO) \
-  $(LIBSECP256K1)
+  $(LIBSECP256K1) $(LIBECC)
 #
 
 # freicoin-wallet binary #
@@ -882,7 +882,7 @@ freicoin_wallet_LDADD = \
   $(LIBUNIVALUE) \
   $(LIBFREICOIN_CONSENSUS) \
   $(LIBFREICOIN_CRYPTO) \
-  $(LIBSECP256K1) \
+  $(LIBSECP256K1) $(LIBECC) \
   $(BDB_LIBS) \
   $(SQLITE_LIBS)
 
@@ -907,7 +907,7 @@ freicoin_util_LDADD = \
   $(LIBUNIVALUE) \
   $(LIBFREICOIN_CONSENSUS) \
   $(LIBFREICOIN_CRYPTO) \
-  $(LIBSECP256K1)
+  $(LIBSECP256K1) $(LIBECC)
 #
 
 # freicoin-chainstate binary #
@@ -928,7 +928,7 @@ if BUILD_FREICOIN_KERNEL_LIB
 lib_LTLIBRARIES += $(LIBFREICOINKERNEL)
 
 libfreicoinkernel_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined $(RELDFLAGS) $(PTHREAD_FLAGS)
-libfreicoinkernel_la_LIBADD = $(LIBFREICOIN_CRYPTO) $(LIBLEVELDB) $(LIBMEMENV) $(LIBSECP256K1)
+libfreicoinkernel_la_LIBADD = $(LIBFREICOIN_CRYPTO) $(LIBLEVELDB) $(LIBMEMENV) $(LIBSECP256K1) $(LIBECC)
 libfreicoinkernel_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/obj -I$(srcdir)/secp256k1/include $(BOOST_CPPFLAGS) $(LEVELDB_CPPFLAGS)
 
 # libfreicoinkernel requires default symbol visibility, explicitly specify that
@@ -1131,6 +1131,7 @@ endif
 include Makefile.minisketch.include
 
 include Makefile.crc32c.include
+include Makefile.libecc.include
 include Makefile.leveldb.include
 
 include Makefile.test_util.include

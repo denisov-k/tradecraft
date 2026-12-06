@@ -258,8 +258,12 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             size_t sizeWitnessStack = tx.vin[i].scriptWitness.stack.size() - 2;
             if (sizeWitnessStack > MAX_STANDARD_P2WSH_STACK_ITEMS)
                 return false;
+            // Extended-key leaves carry larger signatures (P-521: 133 bytes).
+            // A leaf version that is not active yet is refused elsewhere.
+            const auto& leaf = *(tx.vin[i].scriptWitness.stack.end() - 2);
+            const size_t max_item_size = (!leaf.empty() && leaf[0] == WITNESS_V0_LEAF_EXTKEY) ? MAX_STANDARD_EXTKEY_STACK_ITEM_SIZE : MAX_STANDARD_P2WSH_STACK_ITEM_SIZE;
             for (unsigned int j = 0; j < sizeWitnessStack; j++) {
-                if (tx.vin[i].scriptWitness.stack[j].size() > MAX_STANDARD_P2WSH_STACK_ITEM_SIZE)
+                if (tx.vin[i].scriptWitness.stack[j].size() > max_item_size)
                     return false;
             }
         }

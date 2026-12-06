@@ -52,6 +52,9 @@ static constexpr bool DEFAULT_PERMIT_BAREMULTISIG{true};
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEMS{100};
 /** The maximum size in bytes of each witness stack item in a standard P2WSH script */
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEM_SIZE{80};
+/** The same in an extended-key leaf (witness v0 leaf version 0x01): room for
+ *  the largest defined signature, P-521 (132 bytes + sighash type). */
+static constexpr unsigned int MAX_STANDARD_EXTKEY_STACK_ITEM_SIZE{EXTKEY_P521_SIGNATURE_SIZE + 1};
 /** The maximum size in bytes of a standard witnessScript */
 static constexpr unsigned int MAX_STANDARD_P2WSH_SCRIPT_SIZE{3600};
 /** The maximum size of a standard ScriptSig */

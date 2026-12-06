@@ -33,6 +33,7 @@ TEST_FRAMEWORK_MODULES = [
     "crypto.ellswift",
     "key",
     "messages",
+    "p521",
     "crypto.muhash",
     "crypto.poly1305",
     "crypto.ripemd160",

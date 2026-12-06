@@ -319,6 +319,18 @@ static constexpr uint8_t WITNESS_V0_LEAF_EXTKEY = 0x01;
 /** Key types of an extended-key leaf (first byte of the public key). */
 static constexpr uint8_t EXTKEY_SECP256K1_EVEN = 0x02;
 static constexpr uint8_t EXTKEY_SECP256K1_ODD = 0x03;
+/** P-521 (secp521r1) ECDSA over SHA-512: tag (parity of y) || 66-byte x;
+ *  signature r || s (66 bytes each) || sighash type, low S. */
+static constexpr uint8_t EXTKEY_P521_EVEN = 0x12;
+static constexpr uint8_t EXTKEY_P521_ODD = 0x13;
+static constexpr size_t EXTKEY_P521_PUBKEY_SIZE = 67;
+static constexpr size_t EXTKEY_P521_SIGNATURE_SIZE = 132; //!< without the sighash type byte
+
+/** Validation weight of one executed P-521 check with a non-empty signature:
+ *  proportional to verification time, 50 (a secp256k1 check) times ~9
+ *  (bench/p521.cpp, doc/extkey-leaf.md).  More than the 133 bytes a P-521
+ *  signature adds to the witness, so a P-521 spend carries some padding. */
+static constexpr int64_t EXTKEY_VALIDATION_WEIGHT_P521{450};
 
 /** Signature hash sizes */
 static constexpr size_t WITNESS_V0_LONGHASH_SIZE = 32;
@@ -348,6 +360,14 @@ public:
     }
 
     virtual bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
+    {
+        return false;
+    }
+
+    /** P-521 ECDSA signature check (extended-key leaves, key types 0x12/0x13).
+     *  sig includes the trailing sighash type byte; scriptCode is the script
+     *  code to sign (already prefixed with the leaf version). */
+    virtual bool CheckP521Signature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode, SigVersion sigversion) const
     {
         return false;
     }
@@ -397,12 +417,14 @@ private:
 protected:
     virtual bool VerifyECDSASignature(const std::vector<unsigned char>& vchSig, const CPubKey& vchPubKey, const uint256& sighash) const;
     virtual bool VerifySchnorrSignature(Span<const unsigned char> sig, const XOnlyPubKey& pubkey, const uint256& sighash) const;
+    virtual bool VerifyP521Signature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const uint256& sighash) const;
 
 public:
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, int64_t refheightIn, MissingDataBehavior mdb, TxSigCheckOpt opts = TxSigCheckOpt::NONE) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), refheight(refheightIn), txdata(nullptr), no_lock_height(opts == TxSigCheckOpt::NO_LOCK_HEIGHT) {}
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, int64_t refheightIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb, TxSigCheckOpt opts = TxSigCheckOpt::NONE) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), refheight(refheightIn), txdata(&txdataIn), no_lock_height(opts == TxSigCheckOpt::NO_LOCK_HEIGHT) {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
+    bool CheckP521Signature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode, SigVersion sigversion) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -426,6 +448,11 @@ public:
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
     {
         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
+    }
+
+    bool CheckP521Signature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode, SigVersion sigversion) const override
+    {
+        return m_checker.CheckP521Signature(sig, pubkey, scriptCode, sigversion);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override

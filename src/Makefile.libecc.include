@@ -1,0 +1,251 @@
+# Copyright (c) 2026 The Freicoin Developers
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of version 3 of the GNU Affero General Public License as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more
+# details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# P-521 ECDSA verification (crypto/p521.h, the one function the rest of the
+# code calls): our verifier (crypto/p521_impl.h) on fiat-crypto field
+# arithmetic (src/crypto/fiat, MIT), built for 64-bit and 32-bit limbs, plus
+# vendored ANSSI libecc (src/libecc, BSD license) with only what P-521 ECDSA
+# needs: its SHA-512 for consensus, its ECDSA as a reference for the tests.
+# See src/libecc/README.freicoin.md and src/crypto/fiat/README.freicoin.md.
+
+LIBECC_INT = libecc/libecc.la
+
+noinst_LTLIBRARIES += $(LIBECC_INT)
+
+LIBECC = $(LIBECC_INT)
+
+# The configuration override below selects secp521r1, SHA-512 and ECDSA only.
+# It also sets the size of libecc's big-number types, so every translation unit
+# that includes libecc headers must be compiled with exactly these flags.  Only
+# the sources of this library include them; everything else goes through
+# crypto/p521.h, which does not.  Not AM_CPPFLAGS: its -DDEBUG (--enable-debug)
+# would turn on libecc's debug printing.
+LIBECC_CPPFLAGS_INT =
+LIBECC_CPPFLAGS_INT += -I$(srcdir)/libecc/include -I$(srcdir)
+LIBECC_CPPFLAGS_INT += -DWITH_STDLIB
+LIBECC_CPPFLAGS_INT += -DWITH_LIBECC_CONFIG_OVERRIDE
+LIBECC_CPPFLAGS_INT += -DWITH_CURVE_SECP521R1
+LIBECC_CPPFLAGS_INT += -DWITH_HASH_SHA512
+LIBECC_CPPFLAGS_INT += -DWITH_SIG_ECDSA
+
+libecc_libecc_la_CPPFLAGS = $(HARDENED_CPPFLAGS) $(LIBECC_CPPFLAGS_INT)
+
+# Static only, as for crc32c (see Makefile.crc32c.include).
+libecc_libecc_la_CFLAGS = $(PIE_FLAGS) -std=c99 -static
+libecc_libecc_la_LDFLAGS = $(AM_LDFLAGS) -static
+
+libecc_libecc_la_SOURCES =
+libecc_libecc_la_SOURCES += crypto/p521.c
+libecc_libecc_la_SOURCES += crypto/p521.h
+libecc_libecc_la_SOURCES += crypto/p521_fe32.c
+libecc_libecc_la_SOURCES += crypto/p521_fe64.c
+libecc_libecc_la_SOURCES += crypto/p521_impl.h
+libecc_libecc_la_SOURCES += crypto/p521_internal.h
+libecc_libecc_la_SOURCES += crypto/p521_tables.h
+# included by p521_fe32.c and p521_fe64.c, not compiled on their own
+EXTRA_DIST += crypto/fiat/p521_32.c crypto/fiat/p521_64.c
+libecc_libecc_la_SOURCES += libecc/src/curves/aff_pt.c
+libecc_libecc_la_SOURCES += libecc/src/curves/aff_pt_edwards.c
+libecc_libecc_la_SOURCES += libecc/src/curves/aff_pt_montgomery.c
+libecc_libecc_la_SOURCES += libecc/src/curves/curves.c
+libecc_libecc_la_SOURCES += libecc/src/curves/ec_edwards.c
+libecc_libecc_la_SOURCES += libecc/src/curves/ec_montgomery.c
+libecc_libecc_la_SOURCES += libecc/src/curves/ec_params.c
+libecc_libecc_la_SOURCES += libecc/src/curves/ec_shortw.c
+libecc_libecc_la_SOURCES += libecc/src/curves/prj_pt.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_add.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_montgomery.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_mul.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_mul_redc1.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_pow.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_rand.c
+libecc_libecc_la_SOURCES += libecc/src/fp/fp_sqrt.c
+libecc_libecc_la_SOURCES += libecc/src/hash/hash_algs.c
+libecc_libecc_la_SOURCES += libecc/src/hash/sha512.c
+libecc_libecc_la_SOURCES += libecc/src/hash/sha512_core.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_add.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_div.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_div.h
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_logical.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_mod_pow.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_modinv.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_mul.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_mul.h
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_mul_redc1.c
+libecc_libecc_la_SOURCES += libecc/src/nn/nn_rand.c
+libecc_libecc_la_SOURCES += libecc/src/sig/ec_key.c
+libecc_libecc_la_SOURCES += libecc/src/sig/ecdsa.c
+libecc_libecc_la_SOURCES += libecc/src/sig/ecdsa_common.c
+libecc_libecc_la_SOURCES += libecc/src/sig/sig_algs.c
+libecc_libecc_la_SOURCES += libecc/src/utils/utils.c
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/aff_pt.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/curves.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/curves_list.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/ec_edwards.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/ec_montgomery.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/ec_params.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/ec_shortw.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_bign256v1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_bign384v1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_bign512v1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp192r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp192t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp224r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp224t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp256r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp256t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp320r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp320t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp384r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp384t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp512r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_brainpoolp512t1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_external.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_frp256v1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost512.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_CryptoPro_A_ParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_CryptoPro_B_ParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_CryptoPro_C_ParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_CryptoPro_XchA_ParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_CryptoPro_XchB_ParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2001_TestParamSet.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_256_paramSetA.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_256_paramSetB.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_256_paramSetC.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_256_paramSetD.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_512_paramSetA.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_512_paramSetB.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_512_paramSetC.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_gost_R3410_2012_512_paramSetTest.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp192k1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp192r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp224k1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp224r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp256k1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp256r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp384r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_secp521r1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_sm2p192test.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_sm2p256test.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_sm2p256v1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_wei25519.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/known/ec_params_wei448.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/curves/prj_pt.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/ecdh/ecccdh.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/ecdh/ecdh.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/ecdh/x25519_448.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/external_deps/print.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/external_deps/rand.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/external_deps/time.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_add.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_config.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_montgomery.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_mul.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_mul_redc1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_pow.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_rand.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/fp/fp_sqrt.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/bash.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/bash224.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/bash256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/bash384.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/bash512.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/belt-hash.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/hash_algs.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/hmac.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/keccak.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/ripemd160.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha2.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha224.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha3-224.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha3-256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha3-384.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha3-512.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha3.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha384.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha512-224.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha512-256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha512.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sha512_core.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/shake.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/shake256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/sm3.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/streebog.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/streebog256.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/hash/streebog512.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/lib_ecc_config.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/lib_ecc_types.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/libarith.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/libec.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/libsig.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_add.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_config.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_div.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_div_public.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_logical.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_mod_pow.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_modinv.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_mul.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_mul_public.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_mul_redc1.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/nn/nn_rand.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/bign.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/bign_common.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/bip0340.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/dbign.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/decdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ec_key.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecdsa_common.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecfsdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecgdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/eckcdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecosdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecrdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecsdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/ecsdsa_common.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/eddsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/fuzzing_ecdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/fuzzing_ecgdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/fuzzing_ecrdsa.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/sig_algs.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/sig_algs_internal.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/sig/sm2.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/dbg_sig.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/print_buf.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/print_curves.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/print_fp.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/print_keys.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/print_nn.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/utils.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/utils/utils_rand.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/words/types.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/words/words.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/words/words_16.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/words/words_32.h
+libecc_libecc_la_SOURCES += libecc/include/libecc/words/words_64.h
+
+EXTRA_DIST += libecc/LICENSE
+EXTRA_DIST += libecc/README.freicoin.md
+EXTRA_DIST += crypto/fiat/COPYRIGHT
+EXTRA_DIST += crypto/fiat/LICENSE-APACHE
+EXTRA_DIST += crypto/fiat/LICENSE-BSD-1
+EXTRA_DIST += crypto/fiat/LICENSE-MIT
+EXTRA_DIST += crypto/fiat/README.freicoin.md
