@@ -55,8 +55,9 @@ enum BuriedDeployment : int16_t {
     DEPLOYMENT_LOCKTIME,
     DEPLOYMENT_SEGWIT,
     DEPLOYMENT_CLEANUP,
+    DEPLOYMENT_EXTKEY, // extended-key script leaves (prototype; regtest only)
 };
-constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_CLEANUP; }
+constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_EXTKEY; }
 
 enum DeploymentPos : uint16_t {
     DEPLOYMENT_TESTDUMMY,
@@ -136,6 +137,10 @@ struct Params {
     int SegwitHeight;
     /** Block height at which the protocl cleanup rule changes become active */
     int CleanupHeight;
+    /** Block height at which witness v0 leaf version 0x01 (extended-key leaves:
+     * signature checks dispatched on a key-type byte) becomes active.  A
+     * prototype: never on main, test or signet. */
+    int ExtKeyHeight;
     /** Don't warn about unknown BIP 9 activations below this height.
      * This prevents us from warning about the locktime and segwit activations. */
     int MinBIP9WarningHeight;
@@ -202,6 +207,8 @@ struct Params {
             return SegwitHeight;
         case DEPLOYMENT_CLEANUP:
             return CleanupHeight;
+        case DEPLOYMENT_EXTKEY:
+            return ExtKeyHeight;
         } // no default case, so the compiler can warn about missing cases
         return std::numeric_limits<int>::max();
     }

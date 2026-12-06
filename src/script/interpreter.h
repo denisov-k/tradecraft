@@ -197,6 +197,12 @@ enum : uint32_t {
     // Making unknown public key versions (in BIP 342 scripts) non-standard
     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE = (1U << 20),
 
+    // Witness v0 leaf version 0x01: an "extended-key" leaf.  It runs like a
+    // version 0x00 leaf, but signature checks dispatch on a key-type byte (the
+    // first byte of the public key), so other signature algorithms can be
+    // added as key types.  See doc/extkey-leaf.md.
+    SCRIPT_VERIFY_EXTKEY_LEAF = (1U << 21),
+
     // Set if we are relaxing some of the overly restrictive protocol
     // rules as part of the "size expansion" fork. See commet in
     // main.h for further description. This flag is a bit unlike the
@@ -300,7 +306,19 @@ struct ScriptExecutionData
 
     //! The hash of the corresponding output
     std::optional<uint256> m_output_hash;
+
+    //! Whether the script runs in a witness v0 extended-key leaf (leaf version
+    //! 0x01).  Its signature checks then use the key-type dispatch and the
+    //! validation weight budget (m_validation_weight_left).
+    bool m_extkey_leaf = false;
 };
+
+/** Leaf version of a witness v0 extended-key leaf. */
+static constexpr uint8_t WITNESS_V0_LEAF_EXTKEY = 0x01;
+
+/** Key types of an extended-key leaf (first byte of the public key). */
+static constexpr uint8_t EXTKEY_SECP256K1_EVEN = 0x02;
+static constexpr uint8_t EXTKEY_SECP256K1_ODD = 0x03;
 
 /** Signature hash sizes */
 static constexpr size_t WITNESS_V0_LONGHASH_SIZE = 32;

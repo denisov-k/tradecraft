@@ -48,6 +48,8 @@ std::string DeploymentName(Consensus::BuriedDeployment dep)
         return "segwit";
     case Consensus::DEPLOYMENT_CLEANUP:
         return "cleanup";
+    case Consensus::DEPLOYMENT_EXTKEY:
+        return "extkey";
     } // no default case, so the compiler can warn about missing cases
     return "";
 }
@@ -56,6 +58,8 @@ std::optional<Consensus::BuriedDeployment> GetBuriedDeployment(const std::string
 {
     if (name == "cleanup") {
         return Consensus::BuriedDeployment::DEPLOYMENT_CLEANUP;
+    } else if (name == "extkey") {
+        return Consensus::BuriedDeployment::DEPLOYMENT_EXTKEY;
     } else if (name == "segwit") {
         return Consensus::BuriedDeployment::DEPLOYMENT_SEGWIT;
     } else if (name == "bip34") {

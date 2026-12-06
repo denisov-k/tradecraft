@@ -123,6 +123,7 @@ BASE_SCRIPTS = [
     'wallet_backup.py --legacy-wallet --bitcoin-mode',
     'wallet_backup.py --descriptors --bitcoin-mode',
     'feature_segwit.py --legacy-wallet --bitcoin-mode',
+    'feature_extkey_leaf.py',
     'feature_segwit.py --descriptors --v1transport --bitcoin-mode',
     'feature_segwit.py --descriptors --v2transport --bitcoin-mode',
     'p2p_tx_download.py --bitcoin-mode',

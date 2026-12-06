@@ -1254,7 +1254,13 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     const CTransaction& tx = *ws.m_ptx;
     TxValidationState& state = ws.m_state;
 
-    constexpr unsigned int scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
+    unsigned int scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
+    // Extended-key leaves are standard only once the next block enforces them;
+    // before that their outputs are anyone-can-spend and stay non-standard
+    // (SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM).
+    if (DeploymentActiveAfter(m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_EXTKEY)) {
+        scriptVerifyFlags |= SCRIPT_VERIFY_EXTKEY_LEAF;
+    }
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -2462,6 +2468,11 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     }
     if (block_index.pprev && IsSizeExpansionActive(consensusparams, *block_index.pprev)) {
         flags |= SCRIPT_VERIFY_SIZE_EXPANSION;
+    }
+
+    // Extended-key leaves (witness v0 leaf version 0x01)
+    if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_EXTKEY)) {
+        flags |= SCRIPT_VERIFY_EXTKEY_LEAF;
     }
 
     return flags;

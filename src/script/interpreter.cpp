@@ -334,9 +334,91 @@ public:
 };
 }
 
-static bool EvalChecksigPreTapscript(const valtype& vchSig, const valtype& vchPubKey, CScript::const_iterator pbegincodehash, CScript::const_iterator pend, unsigned int flags, const BaseSignatureChecker& checker, SigVersion sigversion, ScriptError* serror, bool& fSuccess)
+/** Validation weight one executed signature check of a key type costs in an
+ *  extended-key leaf.  Reserved (not yet defined) key types cost the same as
+ *  secp256k1, so they cannot be used to exhaust a node either. */
+static int64_t ExtKeyValidationWeight(uint8_t key_type)
+{
+    switch (key_type) {
+    case EXTKEY_SECP256K1_EVEN:
+    case EXTKEY_SECP256K1_ODD:
+        return VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+    default:
+        return VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+    }
+}
+
+/** Script code an extended-key leaf signs: the leaf version byte followed by
+ *  the script from the most recent code separator.  Committing to the version
+ *  keeps a signature for one leaf version from being replayed in another. */
+static CScript ExtKeyScriptCode(CScript::const_iterator pbegincodehash, CScript::const_iterator pend)
+{
+    CScript script_code(pbegincodehash, pend);
+    script_code.insert(script_code.begin(), WITNESS_V0_LEAF_EXTKEY);
+    return script_code;
+}
+
+/** One signature check in an extended-key leaf (doc/extkey-leaf.md).
+ *
+ *  The first byte of the public key selects the algorithm.  A non-empty
+ *  signature first spends validation weight; an empty one is a plain false.
+ *  `nullfail`: a failing non-empty signature fails the script (OP_CHECKSIG);
+ *  OP_CHECKMULTISIG passes false and applies its own NULLFAIL rule.
+ *
+ *  Reserved key types succeed for any non-empty signature, so new algorithms
+ *  can be added by soft fork; policy refuses them
+ *  (SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE).
+ */
+static bool EvalChecksigExtKey(const valtype& sig, const valtype& pubkey, const CScript& script_code, unsigned int flags, const BaseSignatureChecker& checker, ScriptExecutionData& execdata, bool nullfail, ScriptError* serror, bool& success)
+{
+    success = false;
+    if (pubkey.empty()) {
+        return set_error(serror, SCRIPT_ERR_PUBKEYTYPE);
+    }
+    const uint8_t key_type = pubkey[0];
+    if (!sig.empty()) {
+        assert(execdata.m_validation_weight_left_init);
+        execdata.m_validation_weight_left -= ExtKeyValidationWeight(key_type);
+        if (execdata.m_validation_weight_left < 0) {
+            return set_error(serror, SCRIPT_ERR_EXTKEY_VALIDATION_WEIGHT);
+        }
+    }
+    switch (key_type) {
+    case EXTKEY_SECP256K1_EVEN:
+    case EXTKEY_SECP256K1_ODD:
+        if (pubkey.size() != CPubKey::COMPRESSED_SIZE) {
+            return set_error(serror, SCRIPT_ERR_PUBKEYTYPE);
+        }
+        if (!CheckSignatureEncoding(sig, flags, serror)) {
+            return false; // serror is set
+        }
+        success = !sig.empty() && checker.CheckECDSASignature(sig, pubkey, script_code, SigVersion::WITNESS_V0);
+        if (!success && nullfail && !sig.empty()) {
+            return set_error(serror, SCRIPT_ERR_NULLFAIL);
+        }
+        return true;
+    default:
+        /*
+         *  New key types (P-521, a post-quantum scheme) are defined above this
+         *  default.  Until then a non-empty signature passes, like an unknown
+         *  public key version in tapscript.
+         */
+        if ((flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE) != 0) {
+            return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_PUBKEYTYPE);
+        }
+        success = !sig.empty();
+        return true;
+    }
+}
+
+static bool EvalChecksigPreTapscript(const valtype& vchSig, const valtype& vchPubKey, CScript::const_iterator pbegincodehash, CScript::const_iterator pend, ScriptExecutionData& execdata, unsigned int flags, const BaseSignatureChecker& checker, SigVersion sigversion, ScriptError* serror, bool& fSuccess)
 {
     assert(sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0);
+
+    if (execdata.m_extkey_leaf) {
+        assert(sigversion == SigVersion::WITNESS_V0);
+        return EvalChecksigExtKey(vchSig, vchPubKey, ExtKeyScriptCode(pbegincodehash, pend), flags, checker, execdata, /*nullfail=*/true, serror, fSuccess);
+    }
 
     // Subset of script starting at the most recent codeseparator
     CScript scriptCode(pbegincodehash, pend);
@@ -411,7 +493,7 @@ static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::con
     switch (sigversion) {
     case SigVersion::BASE:
     case SigVersion::WITNESS_V0:
-        return EvalChecksigPreTapscript(sig, pubkey, pbegincodehash, pend, flags, checker, sigversion, serror, success);
+        return EvalChecksigPreTapscript(sig, pubkey, pbegincodehash, pend, execdata, flags, checker, sigversion, serror, success);
     case SigVersion::TAPSCRIPT:
         return EvalChecksigTapscript(sig, pubkey, execdata, flags, checker, sigversion, serror, success);
     case SigVersion::TAPROOT:
@@ -1389,7 +1471,8 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                         return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
 
                     // Subset of script starting at the most recent codeseparator
-                    CScript scriptCode(pbegincodehash, pend);
+                    // (in an extended-key leaf, prefixed by the leaf version)
+                    CScript scriptCode = execdata.m_extkey_leaf ? ExtKeyScriptCode(pbegincodehash, pend) : CScript(pbegincodehash, pend);
 
                     // Drop the signature in pre-segwit scripts but not segwit scripts
                     // While we are iterating through the signatures, we record whether
@@ -1445,20 +1528,29 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                         valtype& vchSig    = stacktop(-isig);
                         valtype& vchPubKey = stacktop(-ikey);
 
-                        // Note how this makes the exact order of pubkey/signature evaluation
-                        // distinguishable by CHECKMULTISIG NOT if the STRICTENC flag is set.
-                        // See the script_(in)valid tests for details.
-                        if (!CheckSignatureEncoding(vchSig, flags, serror) || !CheckPubKeyEncoding(vchPubKey, flags, sigversion, serror)) {
-                            // serror is set
-                            return false;
-                        }
-
                         // The first pubkey is at position (-ikey == -2),
                         // which is bit index 0 of hint's skipped_keys.
                         bool have_sig = hint.have_sig_for_key(ikey-2);
 
-                        // Check signature
-                        bool fOk = have_sig && checker.CheckECDSASignature(vchSig, vchPubKey, scriptCode, sigversion);
+                        bool fOk = false;
+                        if (execdata.m_extkey_leaf) {
+                            // Extended-key leaf: the key type selects the algorithm, and
+                            // the encodings are checked per type (EvalChecksigExtKey).
+                            if (have_sig && !EvalChecksigExtKey(vchSig, vchPubKey, scriptCode, flags, checker, execdata, /*nullfail=*/false, serror, fOk)) {
+                                return false; // serror is set
+                            }
+                        } else {
+                            // Note how this makes the exact order of pubkey/signature evaluation
+                            // distinguishable by CHECKMULTISIG NOT if the STRICTENC flag is set.
+                            // See the script_(in)valid tests for details.
+                            if (!CheckSignatureEncoding(vchSig, flags, serror) || !CheckPubKeyEncoding(vchPubKey, flags, sigversion, serror)) {
+                                // serror is set
+                                return false;
+                            }
+
+                            // Check signature
+                            fOk = have_sig && checker.CheckECDSASignature(vchSig, vchPubKey, scriptCode, sigversion);
+                        }
 
                         // Skipped keys MUST be reported in the hint if
                         // SCRIPT_VERIFY_MULTISIG_HINT is in effect.
@@ -2263,6 +2355,14 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             if (!script_bytes.empty() && script_bytes[0] == 0x00) {
                 exec_script = CScript(script_bytes.begin() + 1, script_bytes.end());
+                return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::WITNESS_V0, checker, execdata, serror);
+            } else if (!script_bytes.empty() && script_bytes[0] == WITNESS_V0_LEAF_EXTKEY && (flags & SCRIPT_VERIFY_EXTKEY_LEAF)) {
+                // Extended-key leaf: a v0 script whose signature checks dispatch on
+                // the key type, under a validation weight budget like tapscript's.
+                exec_script = CScript(script_bytes.begin() + 1, script_bytes.end());
+                execdata.m_extkey_leaf = true;
+                execdata.m_validation_weight_left = ::GetSerializeSize(witness.stack) + VALIDATION_WEIGHT_OFFSET;
+                execdata.m_validation_weight_left_init = true;
                 return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::WITNESS_V0, checker, execdata, serror);
             } else if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
                 return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);
