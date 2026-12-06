@@ -90,7 +90,7 @@ class ExtKeyLeafTest(FreicoinTestFramework):
         return tx.serialize().hex()
 
     def mine_raw(self, tx_hex):
-        return self.node.generateblock(self.wallet.get_address(), [tx_hex])
+        return self.generateblock(self.node, output=self.wallet.get_address(), transactions=[tx_hex])
 
     def run_test(self):
         self.node = self.nodes[0]
